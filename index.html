@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet — mission control for a team of agents</title>
+<meta name="description" content="Run several agents in parallel on real tasks: summaries, keyword maps, table conversion, page scaffolds, code runs. Logs, pause, steer, per-project grouping. All in the browser.">
+<meta name="theme-color" content="#f6f5fb">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%237c5cff'/%3E%3Ccircle cx='24' cy='26' r='6' fill='%23fff'/%3E%3Ccircle cx='42' cy='38' r='6' fill='%23fff' opacity='.75'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f6f5fb; --card:#ffffff; --ink:#191825; --ink-2:#4a4860; --ink-3:#8d8aa4;
+  --line:#e6e3f2; --line-2:#f0eef9;
+  --violet:#7c5cff; --violet-deep:#6244e8; --cyan:#22d3ee; --mint:#10b981; --amber:#f59e0b; --rose:#f43f5e;
+  --r:16px; --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
+  --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:
+  radial-gradient(900px 420px at 10% -10%, #ece8ff 0%, rgba(236,232,255,0) 60%),
+  radial-gradient(700px 400px at 100% 0%, #e6fbff 0%, rgba(230,251,255,0) 55%),
+  var(--bg);
+  color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;min-height:100vh}
+button{font-family:inherit}
+.bar{display:flex;align-items:center;gap:14px;padding:13px 20px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.72);backdrop-filter:blur(10px);position:sticky;top:0;z-index:20;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.03em;font-size:17px}
+.brand .mk{width:30px;height:30px;border-radius:10px;background:linear-gradient(150deg,#8b6dff,#5b3ce0);display:grid;place-items:center;box-shadow:0 8px 18px -8px rgba(124,92,255,.9)}
+.brand small{display:block;font-size:10.5px;font-weight:600;color:var(--ink-3);letter-spacing:.12em;text-transform:uppercase;margin-top:-2px}
+.spacer{flex:1}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:650;color:var(--ink-2)}
+.stat b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+.dot.run{background:var(--mint);box-shadow:0 0 0 3px rgba(16,185,129,.16)}
+.dot.q{background:var(--amber)}
+.dot.done{background:var(--violet)}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid transparent;border-radius:11px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;transition:.15s}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--violet);color:#fff;box-shadow:0 8px 18px -10px rgba(124,92,255,.95)}
+.btn-primary:hover{background:var(--violet-deep)}
+.btn-ghost{background:#fff;border-color:var(--line);color:var(--ink-2)}
+.btn-ghost:hover{border-color:#d6d1ee;color:var(--ink)}
+.btn-sm{padding:6px 10px;font-size:12px;border-radius:9px}
+.btn[disabled]{opacity:.45;cursor:not-allowed;box-shadow:none}
+
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);flex:1;min-height:0}
+.rail{border-right:1px solid var(--line);background:rgba(255,255,255,.6);display:flex;flex-direction:column;min-height:0}
+.rail-h{padding:14px 14px 8px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);display:flex;align-items:center}
+.plist{padding:0 8px 10px;overflow:auto}
+.pitem{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:11px;cursor:pointer;font-size:13px;color:var(--ink-2);margin-bottom:2px}
+.pitem:hover{background:#fff}
+.pitem.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(25,24,37,.08)}
+.pitem .cnt{margin-left:auto;font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.pitem .rm{opacity:0;font-size:14px;color:var(--ink-3);background:0;border:0;cursor:pointer;padding:0 2px}
+.pitem:hover .rm{opacity:1}
+.newproj{display:flex;gap:6px;padding:8px 12px 14px}
+.newproj input{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:7px 9px;font-size:12.5px;font-family:inherit;background:#fff;color:var(--ink)}
+.newproj input:focus{outline:0;border-color:var(--violet);box-shadow:0 0 0 3px rgba(124,92,255,.12)}
+
+.main{min-width:0;display:flex;flex-direction:column;min-height:0}
+.composer{padding:14px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.55)}
+.composer .row1{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.composer h2{margin:0;font-size:17px;letter-spacing:-.02em}
+.composer .sub{font-size:12.5px;color:var(--ink-3)}
+.picks{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.pick{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 11px;font-size:12.5px;font-weight:650;color:var(--ink-2);cursor:pointer;display:flex;align-items:center;gap:7px}
+.pick.on{border-color:var(--violet);color:var(--violet-deep);box-shadow:0 0 0 3px rgba(124,92,255,.1)}
+.pick .sw{width:8px;height:8px;border-radius:3px}
+.inputrow{display:flex;gap:8px;align-items:flex-start}
+textarea{flex:1;min-height:74px;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:var(--mono);font-size:12.5px;line-height:1.55;background:#fff;color:var(--ink);resize:vertical}
+textarea:focus{outline:0;border-color:var(--violet);box-shadow:0 0 0 3px rgba(124,92,255,.12)}
+.grid{flex:1;padding:16px 18px 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;align-content:start;overflow:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:0 1px 2px rgba(25,24,37,.04),0 14px 30px -22px rgba(25,24,37,.3);display:flex;flex-direction:column;gap:10px;transition:.18s}
+.card.sel{border-color:var(--violet);box-shadow:0 0 0 3px rgba(124,92,255,.12)}
+.card-h{display:flex;align-items:center;gap:9px}
+.ava{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px;flex:0 0 auto}
+.card-h .nm{font-weight:750;font-size:13.5px;letter-spacing:-.01em}
+.card-h .tk{font-size:11px;color:var(--ink-3);font-family:var(--mono)}
+.pill{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:#f2f0fa;color:var(--ink-2)}
+.pill.run{background:#e7fbf3;color:#067a55}
+.pill.q{background:#fff5e3;color:#8a5a00}
+.pill.done{background:#efeaff;color:#4b2fd6}
+.pill.paused{background:#eef6ff;color:#1d4ed8}
+.pill.fail{background:#fdecee;color:#b3243c}
+.prog{height:6px;border-radius:99px;background:#f0eef9;overflow:hidden}
+.prog i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--violet),var(--cyan));width:0;transition:width .4s ease}
+.step{font-size:12px;color:var(--ink-2);display:flex;gap:6px;align-items:center}
+.loglines{font-family:var(--mono);font-size:11px;line-height:1.6;color:var(--ink-3);background:#fbfaff;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;max-height:92px;overflow:hidden;white-space:pre-wrap;word-break:break-word}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.res{font-size:12.5px;color:var(--ink-2);background:#f8f7ff;border:1px dashed #ddd8f5;border-radius:10px;padding:9px 10px;max-height:120px;overflow:auto;white-space:pre-wrap}
+.res b{color:var(--ink)}
+.empty{padding:40px 20px;text-align:center;color:var(--ink-3);font-size:13px;line-height:1.7;grid-column:1/-1}
+.empty b{display:block;color:var(--ink-2);font-size:15px;margin-bottom:6px}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:min(440px,100%);background:#fff;border-left:1px solid var(--line);box-shadow:-20px 0 50px -30px rgba(25,24,37,.5);transform:translateX(102%);transition:.25s;z-index:40;display:flex;flex-direction:column}
+.drawer.on{transform:none}
+.drawer-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line-2)}
+.drawer-h h3{margin:0;font-size:14px;letter-spacing:-.01em}
+.drawer-b{flex:1;overflow:auto;padding:12px 16px 30px;font-family:var(--mono);font-size:11.5px;line-height:1.7;color:var(--ink-2);white-space:pre-wrap}
+.steer{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line-2)}
+.steer input{flex:1;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:12.5px;font-family:inherit}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:60}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:820px){
+  .shell{grid-template-columns:1fr}
+  .rail{border-right:0;border-bottom:1px solid var(--line)}
+  .plist{display:flex;gap:6px;overflow:auto;padding-bottom:6px}
+  .pitem{white-space:nowrap}
+  .grid{grid-template-columns:1fr;padding:12px}
+  .composer{padding:12px}
+  .bar{gap:8px;padding:10px 12px}
+  .stats{order:3;width:100%}
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="brand">
+    <span class="mk" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="9" r="3.2" stroke="#fff" stroke-width="2"/><circle cx="16" cy="16" r="3.2" stroke="#fff" stroke-width="2" opacity=".8"/><path d="M12 12l4 4" stroke="#fff" stroke-width="1.6" opacity=".6"/></svg></span>
+    <span>Fleet<small>by Amer Karim</small></span>
+  </div>
+  <div class="spacer"></div>
+  <div class="stats">
+    <span class="stat"><span class="dot run"></span><b id="sRun">0</b> running</span>
+    <span class="stat"><span class="dot q"></span><b id="sQueue">0</b> queued</span>
+    <span class="stat"><span class="dot done"></span><b id="sDone">0</b> done</span>
+  </div>
+  <button class="btn btn-ghost btn-sm" id="demoBtn">Fill a demo project</button>
+  <button class="btn btn-primary btn-sm" id="runAll">Run all queued</button>
+</div>
+
+<div class="shell">
+  <aside class="rail">
+    <div class="rail-h">Projects <span class="spacer" style="flex:1"></span><span id="pCount" style="font-weight:700;color:var(--ink-2)">0</span></div>
+    <div class="plist" id="plist"></div>
+    <div class="newproj">
+      <input type="text" id="newProjName" placeholder="New project name" maxlength="30">
+      <button class="btn btn-ghost btn-sm" id="newProjBtn">Add</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="composer">
+      <div class="row1">
+        <h2 id="projTitle">Project</h2>
+        <span class="sub" id="projSub">0 tasks</span>
+      </div>
+      <div class="picks" id="picks"></div>
+      <div class="inputrow">
+        <textarea id="taskInput" spellcheck="false" placeholder="Paste the text, CSV, JSON or code this agent should work on…"></textarea>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn btn-primary" id="addBtn">Add task</button>
+          <button class="btn btn-ghost btn-sm" id="addRunBtn">Add &amp; run</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </main>
+</div>
+
+<div class="drawer" id="drawer">
+  <div class="drawer-h">
+    <h3 id="drawerTitle">Log</h3>
+    <span class="spacer" style="flex:1"></span>
+    <button class="btn btn-ghost btn-sm" id="drawerClose">Close</button>
+  </div>
+  <div class="drawer-b" id="drawerBody"></div>
+  <div class="steer">
+    <input type="text" id="steerInput" placeholder="Steer this agent: shorter, more keywords, top 5…">
+    <button class="btn btn-primary btn-sm" id="steerSend">Steer</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const CONCURRENCY = 3;
+
+/* ---------- the agents ---------- */
+const STOP = new Set('the a an and or but of to in on at for with from by is are was were be been being it its this that these those as not no so if then than there their they we you i he she his her our your them us my me do does did done have has had will would can could should may might must about into over under again more most some any all each other such only own same too very just also'.split(' '));
+function words(t) { return (t.toLowerCase().match(/[a-z][a-z'-]{1,}/g) || []); }
+function sentences(t) { return t.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => s.length > 2); }
+function freq(t) {
+  const f = {};
+  words(t).forEach((w) => { if (!STOP.has(w) && w.length > 2) f[w] = (f[w] || 0) + 1; });
+  return f;
+}
+function parseCSV(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim() !== ''));
+}
+function toCSV(rows) {
+  return rows.map((r) => r.map((c) => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : String(c)).join(',')).join('\n');
+}
+
+const TYPES = {
+  summarize: {
+    name: 'Summarist', tag: 'SU', color: '#7c5cff', hint: 'Text → the few sentences that matter',
+    steps: ['Reading the input', 'Scoring every sentence', 'Choosing the best ones', 'Writing the summary'],
+    async work(input, c) {
+      const p = c.params; p.maxSentences = p.maxSentences || 4;
+      c.step(0, 'Reading the input'); c.log('Read ' + input.length + ' characters.'); await c.sleep(500);
+      const ss = sentences(input);
+      if (!ss.length) throw new Error('There is no text to summarise.');
+      c.step(1, 'Scoring ' + ss.length + ' sentences'); await c.sleep(500);
+      const f = freq(input);
+      const scored = ss.map((s, i) => ({ s, i, score: words(s).reduce((a, w) => a + (f[w] || 0), 0) / Math.sqrt(words(s).length || 1) }));
+      c.log('Top word: ' + (Object.entries(f).sort((a, b) => b[1] - a[1])[0] || ['-'])[0]);
+      c.step(2, 'Choosing the best ' + p.maxSentences); await c.sleep(500);
+      const picked = scored.slice().sort((a, b) => b.score - a.score).slice(0, p.maxSentences).sort((a, b) => a.i - b.i);
+      c.log('Kept ' + picked.length + ' of ' + ss.length + ' sentences.');
+      c.step(3, 'Writing the summary'); await c.sleep(300);
+      return { text: picked.map((x) => '• ' + x.s).join('\n') + '\n\n(' + picked.length + ' of ' + ss.length + ' sentences, ' + words(picked.map((x) => x.s).join(' ')).length + ' words)' };
+    }
+  },
+  keywords: {
+    name: 'Keyword Scout', tag: 'KW', color: '#22a8c4', hint: 'Text → what it is actually about',
+    steps: ['Tokenising', 'Counting', 'Ranking', 'Picking keywords'],
+    async work(input, c) {
+      const p = c.params; p.k = p.k || 10;
+      c.step(0, 'Tokenising'); c.log('Splitting into words, dropping stop words.'); await c.sleep(450);
+      const f = freq(input);
+      c.step(1, 'Counting ' + Object.keys(f).length + ' distinct words'); await c.sleep(450);
+      const ranked = Object.entries(f).sort((a, b) => b[1] - a[1]);
+      c.step(2, 'Ranking'); await c.sleep(400);
+      const top = ranked.slice(0, p.k);
+      c.log('Strongest: ' + top.slice(0, 3).map((x) => x[0]).join(', '));
+      c.step(3, 'Picking ' + p.k); await c.sleep(250);
+      return { text: top.map((x, i) => (i + 1) + '. ' + x[0] + ' — ' + x[1] + '×').join('\n') + '\n\n' + Object.keys(f).length + ' distinct words, ' + words(input).length + ' total.' };
+    }
+  },
+  analyze: {
+    name: 'Text Auditor', tag: 'TA', color: '#10b981', hint: 'Text → numbers you can quote',
+    steps: ['Counting words', 'Measuring sentences', 'Readability', 'Report'],
+    async work(input, c) {
+      c.step(0, 'Counting words'); await c.sleep(400);
+      const w = words(input), ss = sentences(input), chars = input.length;
+      c.log(w.length + ' words, ' + chars + ' characters.');
+      c.step(1, 'Measuring ' + ss.length + ' sentences'); await c.sleep(400);
+      const avg = ss.length ? w.length / ss.length : 0;
+      const longest = ss.slice().sort((a, b) => b.length - a.length)[0] || '';
+      c.step(2, 'Readability'); await c.sleep(400);
+      const syll = w.reduce((a, x) => a + Math.max(1, (x.match(/[aeiouy]+/g) || []).length), 0);
+      const flesch = w.length ? 206.835 - 1.015 * avg - 84.6 * (syll / w.length) : 0;
+      const level = flesch > 70 ? 'easy' : flesch > 50 ? 'plain' : flesch > 30 ? 'fairly hard' : 'hard';
+      c.step(3, 'Report'); await c.sleep(300);
+      return { text: ['Words: ' + w.length, 'Sentences: ' + ss.length, 'Characters: ' + chars, 'Average sentence: ' + avg.toFixed(1) + ' words', 'Unique words: ' + new Set(w).size, 'Reading time: ' + Math.max(1, Math.round(w.length / 220)) + ' min', 'Readability: ' + Math.round(flesch) + ' (' + level + ')', 'Longest sentence: ' + longest.slice(0, 110) + (longest.length > 110 ? '…' : '')].join('\n') };
+    }
+  },
+  csv2json: {
+    name: 'Table Smith', tag: 'TS', color: '#f59e0b', hint: 'CSV → clean JSON file',
+    steps: ['Parsing rows', 'Reading the header', 'Building objects', 'Packing the file'],
+    async work(input, c) {
+      c.step(0, 'Parsing rows'); await c.sleep(450);
+      const rows = parseCSV(input);
+      if (rows.length < 2) throw new Error('That does not look like a CSV with a header row.');
+      c.log(rows.length + ' rows found.');
+      c.step(1, 'Reading the header'); await c.sleep(400);
+      const head = rows[0].map((h) => h.trim() || 'column');
+      c.log('Columns: ' + head.join(', '));
+      c.step(2, 'Building objects'); await c.sleep(450);
+      const out = rows.slice(1).map((r) => { const o = {}; head.forEach((h, i) => { o[h] = (r[i] || '').trim(); }); return o; });
+      c.step(3, 'Packing the file'); await c.sleep(300);
+      const json = JSON.stringify(out, null, 2);
+      return { text: out.length + ' objects, ' + head.length + ' keys each.\n\n' + json.slice(0, 400) + (json.length > 400 ? '\n…' : ''), artifact: { name: 'table.json', text: json } };
+    }
+  },
+  json2csv: {
+    name: 'Sheet Smith', tag: 'SS', color: '#ec4899', hint: 'JSON array → a spreadsheet',
+    steps: ['Parsing JSON', 'Collecting the keys', 'Writing rows', 'Packing the file'],
+    async work(input, c) {
+      c.step(0, 'Parsing JSON'); await c.sleep(450);
+      let data;
+      try { data = JSON.parse(input); } catch (e) { throw new Error('That is not valid JSON.'); }
+      if (!Array.isArray(data)) data = [data];
+      c.log(data.length + ' records.');
+      c.step(1, 'Collecting the keys'); await c.sleep(400);
+      const keys = Array.from(new Set(data.flatMap((o) => Object.keys(o || {}))));
+      c.step(2, 'Writing rows'); await c.sleep(450);
+      const rows = [keys].concat(data.map((o) => keys.map((k) => { const v = o[k]; return v && typeof v === 'object' ? JSON.stringify(v) : (v == null ? '' : v); })));
+      c.step(3, 'Packing the file'); await c.sleep(300);
+      const csv = toCSV(rows);
+      return { text: data.length + ' rows, ' + keys.length + ' columns: ' + keys.join(', '), artifact: { name: 'table.csv', text: csv } };
+    }
+  },
+  scaffold: {
+    name: 'Page Builder', tag: 'PB', color: '#6366f1', hint: 'A title → a real HTML page',
+    steps: ['Choosing the layout', 'Writing the HTML', 'Adding the styles', 'Packing the file'],
+    async work(input, c) {
+      const title = (input.split('\n')[0] || 'New page').trim().slice(0, 60);
+      const body = input.split('\n').slice(1).join('\n').trim();
+      c.step(0, 'Choosing the layout'); c.log('Title: ' + title); await c.sleep(450);
+      c.step(1, 'Writing the HTML'); await c.sleep(500);
+      const paras = (body || 'Write the page content here.').split(/\n{2,}/).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('\n    ');
+      c.step(2, 'Adding the styles'); await c.sleep(450);
+      const html = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(title) + '</title>\n<style>\n  :root{--ink:#191825;--paper:#f7f6fb;--accent:' + '#7c5cff' + '}\n  *{box-sizing:border-box}\n  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--paper);color:var(--ink);line-height:1.65}\n  main{max-width:680px;margin:0 auto;padding:56px 22px 80px}\n  h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.03em;line-height:1.1;margin:0 0 18px}\n  p{font-size:17px;color:#3d3b52}\n  hr{border:0;border-top:1px solid #e4e1f0;margin:32px 0}\n  footer{font-size:13px;color:#8d8aa4}\n</style>\n</head>\n<body>\n  <main>\n    <h1>' + esc(title) + '</h1>\n    ' + paras + '\n    <hr>\n    <footer>Built by Fleet.</footer>\n  </main>\n</body>\n</html>\n';
+      c.step(3, 'Packing the file'); await c.sleep(300);
+      return { text: 'A complete page, ' + html.length + ' bytes, ready to open in a browser.', artifact: { name: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.html', text: html } };
+    }
+  },
+  run: {
+    name: 'Runner', tag: 'RN', color: '#0ea5e9', hint: 'JavaScript → its real output',
+    steps: ['Preparing the sandbox', 'Executing', 'Collecting the output'],
+    async work(input, c) {
+      c.step(0, 'Preparing the sandbox'); c.log('A fresh scope, a captured console.'); await c.sleep(450);
+      const out = [];
+      const fake = { log: (...a) => out.push(a.map((x) => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ')), error: (...a) => out.push('ERROR ' + a.join(' ')), warn: (...a) => out.push('WARN ' + a.join(' ')) };
+      c.step(1, 'Executing'); await c.sleep(400);
+      let value;
+      try {
+        const fn = new Function('console', '"use strict";\n' + input + '\n;return typeof result !== "undefined" ? result : undefined;');
+        value = fn(fake);
+      } catch (e) { out.push('THROWN: ' + e.message); }
+      c.step(2, 'Collecting the output'); await c.sleep(300);
+      if (value !== undefined) out.push('→ ' + (typeof value === 'object' ? JSON.stringify(value) : String(value)));
+      return { text: out.length ? out.join('\n') : 'It ran without printing anything.' };
+    }
+  },
+  extract: {
+    name: 'Regex Hunter', tag: 'RH', color: '#ef4444', hint: 'Text → the emails, links and numbers inside',
+    steps: ['Compiling the patterns', 'Scanning', 'Collecting matches'],
+    async work(input, c) {
+      c.step(0, 'Compiling the patterns'); await c.sleep(400);
+      const pats = { emails: /[\w.+-]+@[\w-]+\.[\w.]+/g, links: /https?:\/\/[^\s"'<>)]+/g, numbers: /\b\d{3,}\b/g };
+      c.step(1, 'Scanning ' + input.length + ' characters'); await c.sleep(500);
+      const res = {};
+      Object.keys(pats).forEach((k) => { res[k] = Array.from(new Set(input.match(pats[k]) || [])); });
+      c.step(2, 'Collecting matches'); await c.sleep(300);
+      const lines = Object.keys(res).map((k) => k + ' (' + res[k].length + '): ' + (res[k].slice(0, 8).join(', ') || 'none'));
+      return { text: lines.join('\n') };
+    }
+  }
+};
+
+/* ---------- state ---------- */
+let DB = { projects: [], active: null, type: 'summarize' };
+let selected = null;
+function save() { try { localStorage.setItem('fleet-v1', JSON.stringify(DB)); } catch (e) { } }
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem('fleet-v1') || 'null');
+    if (d && d.projects && d.projects.length) DB = d;
+  } catch (e) { }
+  if (!DB.projects.length) DB.projects = [{ id: uid(), name: 'First project', tasks: [] }];
+  DB.active = DB.projects.some((p) => p.id === DB.active) ? DB.active : DB.projects[0].id;
+  DB.projects.forEach((p) => p.tasks.forEach((t) => { if (t.status === 'running' || t.status === 'paused') { t.status = 'queued'; t.logs = (t.logs || []).concat(['Stopped when the tab closed. Queued again.']); } }));
+}
+const proj = () => DB.projects.find((p) => p.id === DB.active) || DB.projects[0];
+const allTasks = () => DB.projects.flatMap((p) => p.tasks);
+
+/* ---------- engine ---------- */
+function ctlFor(task) {
+  const T = TYPES[task.type];
+  return {
+    params: task.params || (task.params = {}),
+    log(m) { task.logs.push(m); if (task.logs.length > 240) task.logs.shift(); updateCard(task); },
+    step(i, label) { task.stepLabel = label; task.progress = Math.round((i / T.steps.length) * 100); updateCard(task); },
+    async sleep(ms) {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        await wait(60);
+        if (task.removed) throw new Error('removed');
+        while (task.status === 'paused') { await wait(200); if (task.removed) throw new Error('removed'); }
+        if (task.status === 'failed') throw new Error('stopped');
+      }
+    }
+  };
+}
+async function runTask(task) {
+  if (task.status === 'running') return;
+  const T = TYPES[task.type];
+  task.status = 'running'; task.progress = 2; task.logs = task.logs || []; task.stepLabel = T.steps[0];
+  task.startedAt = Date.now(); save(); updateCard(task); paintStats(); tick();
+  try {
+    const res = await T.work(task.input, ctlFor(task));
+    task.result = res.text; task.artifact = res.artifact || null;
+    task.status = 'done'; task.progress = 100; task.stepLabel = 'Finished';
+    task.logs.push('Done in ' + ((Date.now() - task.startedAt) / 1000).toFixed(1) + 's.');
+  } catch (e) {
+    if (task.removed) return;
+    task.status = 'failed'; task.stepLabel = 'Failed'; task.logs.push('Stopped: ' + e.message);
+  }
+  save(); updateCard(task); paintStats(); tick();
+}
+function tick() {
+  const running = allTasks().filter((t) => t.status === 'running').length;
+  let free = CONCURRENCY - running;
+  if (free <= 0) return;
+  proj().tasks.filter((t) => t.status === 'queued').slice(0, free).forEach((t) => runTask(t));
+}
+function paintStats() {
+  const all = allTasks();
+  $('#sRun').textContent = all.filter((t) => t.status === 'running').length;
+  $('#sQueue').textContent = all.filter((t) => t.status === 'queued').length;
+  $('#sDone').textContent = all.filter((t) => t.status === 'done').length;
+  const p = proj();
+  if (p && $('#projSub')) $('#projSub').textContent = p.tasks.length + ' task' + (p.tasks.length === 1 ? '' : 's') + ' · ' + p.tasks.filter((t) => t.status === 'done').length + ' done';
+}
+
+/* ---------- render ---------- */
+let toastT = null;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+function renderPicks() {
+  $('#picks').innerHTML = Object.keys(TYPES).map((k) => {
+    const T = TYPES[k];
+    return '<button class="pick' + (DB.type === k ? ' on' : '') + '" data-type="' + k + '"><span class="sw" style="background:' + T.color + '"></span>' + T.name + '<span style="color:var(--ink-3);font-weight:500">· ' + T.hint + '</span></button>';
+  }).join('');
+}
+function renderRail() {
+  $('#pCount').textContent = DB.projects.length;
+  $('#plist').innerHTML = DB.projects.map((p) => {
+    const n = p.tasks.length;
+    return '<div class="pitem' + (p.id === DB.active ? ' on' : '') + '" data-proj="' + p.id + '">' + esc(p.name) + '<span class="cnt">' + n + '</span><button class="rm" data-rmproj="' + p.id + '" title="Delete project">×</button></div>';
+  }).join('');
+}
+function cardHTML(t) {
+  const T = TYPES[t.type];
+  const pill = t.status === 'running' ? 'run' : t.status === 'queued' ? 'q' : t.status === 'paused' ? 'paused' : t.status === 'failed' ? 'fail' : 'done';
+  const logs = (t.logs || []).slice(-4).join('\n');
+  let acts = '';
+  if (t.status === 'running') acts = '<button class="btn btn-ghost btn-sm" data-act="pause" data-id="' + t.id + '">Pause</button>';
+  if (t.status === 'paused') acts = '<button class="btn btn-primary btn-sm" data-act="resume" data-id="' + t.id + '">Resume</button>';
+  if (t.status === 'queued') acts = '<button class="btn btn-primary btn-sm" data-act="run" data-id="' + t.id + '">Run</button>';
+  if (t.status === 'done' || t.status === 'failed') acts = '<button class="btn btn-ghost btn-sm" data-act="retry" data-id="' + t.id + '">Run again</button>';
+  acts += '<button class="btn btn-ghost btn-sm" data-act="open" data-id="' + t.id + '">Log</button>';
+  if (t.artifact) acts += '<button class="btn btn-ghost btn-sm" data-act="dl" data-id="' + t.id + '">Download ' + esc(t.artifact.name.split('.').pop()) + '</button>';
+  acts += '<button class="btn btn-ghost btn-sm" data-act="del" data-id="' + t.id + '" style="margin-left:auto;color:var(--ink-3)">Remove</button>';
+  const res = t.result ? '<div class="res">' + (t.status === 'failed' ? '<b>Stopped.</b> ' : '<b>Result</b>\n') + esc(t.result).slice(0, 900) + '</div>' : (t.error ? '<div class="res"><b>' + esc(t.error) + '</b></div>' : '');
+  return '<div class="card-h"><div class="ava" style="background:' + T.color + '">' + T.tag + '</div>' +
+    '<div style="min-width:0;flex:1"><div class="nm">' + T.name + '</div><div class="tk">' + esc((t.input || '').slice(0, 34).replace(/\n/g, ' ') || 'no input') + '…</div></div>' +
+    '<span class="pill ' + pill + '">' + t.status + '</span></div>' +
+    '<div class="prog"><i style="width:' + (t.progress || 0) + '%"></i></div>' +
+    '<div class="step">' + (t.status === 'running' ? '<span class="dot run"></span>' : t.status === 'queued' ? '<span class="dot q"></span>' : '') + esc(t.stepLabel || T.steps[0]) + '</div>' +
+    '<div class="loglines">' + (esc(logs) || 'Waiting…') + '</div>' + res +
+    '<div class="acts">' + acts + '</div>';
+}
+function renderGrid() {
+  const p = proj();
+  $('#projTitle').textContent = p.name;
+  $('#projSub').textContent = p.tasks.length + ' task' + (p.tasks.length === 1 ? '' : 's') + ' · ' + p.tasks.filter((t) => t.status === 'done').length + ' done';
+  const g = $('#grid');
+  if (!p.tasks.length) {
+    g.innerHTML = '<div class="empty"><b>No tasks in this project yet</b>Pick an agent above, paste something real, and add the task. Up to ' + CONCURRENCY + ' run at the same time.</div>';
+    return;
+  }
+  g.innerHTML = p.tasks.map((t) => '<div class="card' + (selected === t.id ? ' sel' : '') + '" id="c-' + t.id + '">' + cardHTML(t) + '</div>').join('');
+}
+function updateCard(t) {
+  const el = document.getElementById('c-' + t.id);
+  if (el) el.innerHTML = cardHTML(t);
+  if (selected === t.id) paintDrawer(t);
+  paintStats();
+}
+function paintDrawer(t) {
+  $('#drawerTitle').textContent = TYPES[t.type].name + ' · ' + t.status;
+  const head = 'Task: ' + (t.input || '').slice(0, 80).replace(/\n/g, ' ') + '\nProject: ' + proj().name + '\nStarted: ' + (t.startedAt ? new Date(t.startedAt).toLocaleTimeString() : 'not yet') + '\n\n';
+  const body = (t.logs || []).map((l) => '› ' + l).join('\n');
+  const res = t.result ? '\n\n── result ──\n' + t.result : '';
+  $('#drawerBody').textContent = head + body + res;
+  $('#drawerBody').scrollTop = $('#drawerBody').scrollHeight;
+}
+function renderAll() { renderRail(); renderPicks(); renderGrid(); paintStats(); }
+
+/* ---------- actions ---------- */
+function addTask(run) {
+  const input = $('#taskInput').value;
+  if (!input.trim()) { toast('Paste something for the agent to work on'); return; }
+  const t = { id: uid(), type: DB.type, input, status: run ? 'queued' : 'queued', progress: 0, logs: [], params: {}, createdAt: Date.now() };
+  proj().tasks.push(t);
+  $('#taskInput').value = '';
+  save(); renderAll();
+  if (run) { runTask(t); } else { toast('Added to the queue'); }
+}
+function applySteer(t, text) {
+  const s = text.toLowerCase();
+  const m = s.match(/top\s+(\d+)/) || s.match(/(\d+)\s+(sentences|keywords|items)/);
+  if (/shorter|short|brief|concise/.test(s)) { t.params.maxSentences = 3; t.params.k = 6; t.logs.push('Steer: keep it shorter.'); }
+  else if (/longer|more detail|expand/.test(s)) { t.params.maxSentences = 8; t.params.k = 16; t.logs.push('Steer: allow more detail.'); }
+  else if (/more keywords/.test(s)) { t.params.k = (t.params.k || 10) + 6; t.logs.push('Steer: more keywords.'); }
+  if (m) { const n = Math.max(1, Math.min(30, parseInt(m[1], 10))); if (t.type === 'summarize') t.params.maxSentences = n; else t.params.k = n; t.logs.push('Steer: target set to ' + n + '.'); }
+  if (/stop|abort|halt/.test(s)) { t.status = 'failed'; t.logs.push('Steer: stopped by hand.'); }
+  else if (/pause/.test(s) && t.status === 'running') { t.status = 'paused'; t.logs.push('Steer: paused.'); }
+  else if (/go|resume|continue/.test(s) && t.status === 'paused') { t.status = 'running'; t.logs.push('Steer: resumed.'); }
+  if (!/shorter|longer|more keywords|stop|pause|go|resume|continue/.test(s) && !m) t.logs.push('Steer: "' + text + '" noted for the next step.');
+  save(); updateCard(t); toast('Steered');
+}
+
+/* ---------- wiring ---------- */
+$('#addBtn').onclick = () => addTask(false);
+$('#addRunBtn').onclick = () => addTask(true);
+$('#runAll').onclick = () => { proj().tasks.filter((t) => t.status === 'queued').forEach((t) => runTask(t)); toast('Running the queue'); };
+$('#newProjBtn').onclick = () => {
+  const n = $('#newProjName').value.trim();
+  if (!n) { toast('Give the project a name'); return; }
+  const p = { id: uid(), name: n.slice(0, 30), tasks: [] };
+  DB.projects.push(p); DB.active = p.id; $('#newProjName').value = '';
+  save(); renderAll();
+};
+$('#newProjName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#newProjBtn').click(); });
+$('#plist').addEventListener('click', (e) => {
+  const rm = e.target.closest('[data-rmproj]');
+  if (rm) {
+    const id = rm.dataset.rmproj;
+    if (DB.projects.length < 2) { toast('Keep at least one project'); return; }
+    DB.projects = DB.projects.filter((p) => p.id !== id);
+    if (DB.active === id) DB.active = DB.projects[0].id;
+    save(); renderAll(); return;
+  }
+  const it = e.target.closest('[data-proj]');
+  if (it) { DB.active = it.dataset.proj; save(); renderAll(); }
+});
+$('#picks').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-type]');
+  if (!b) return;
+  DB.type = b.dataset.type; save(); renderPicks();
+  const T = TYPES[DB.type];
+  $('#taskInput').placeholder = T.hint + ' — paste it here…';
+});
+$('#grid').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const t = proj().tasks.find((x) => x.id === b.dataset.id);
+  if (!t) return;
+  const act = b.dataset.act;
+  if (act === 'pause') { t.status = 'paused'; t.logs.push('Paused.'); }
+  if (act === 'resume') { t.status = 'running'; t.logs.push('Resumed.'); }
+  if (act === 'run') { runTask(t); return; }
+  if (act === 'retry') { t.status = 'queued'; t.progress = 0; t.result = null; t.artifact = null; t.logs = []; t.params = {}; save(); runTask(t); return; }
+  if (act === 'del') { t.removed = true; proj().tasks = proj().tasks.filter((x) => x.id !== t.id); if (selected === t.id) { selected = null; $('#drawer').classList.remove('on'); } save(); renderAll(); return; }
+  if (act === 'open') { selected = t.id; paintDrawer(t); $('#drawer').classList.add('on'); renderGrid(); return; }
+  if (act === 'dl' && t.artifact) {
+    const blob = new Blob([t.artifact.text], { type: 'text/plain' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = t.artifact.name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+    toast('Downloaded ' + t.artifact.name); return;
+  }
+  save(); updateCard(t); paintStats();
+});
+$('#drawerClose').onclick = () => { $('#drawer').classList.remove('on'); selected = null; renderGrid(); };
+$('#steerSend').onclick = () => {
+  const t = proj().tasks.find((x) => x.id === selected);
+  const v = $('#steerInput').value.trim();
+  if (!t || !v) { toast('Open a task log first'); return; }
+  applySteer(t, v); $('#steerInput').value = '';
+};
+$('#steerInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#steerSend').click(); });
+
+const DEMO_TEXT = 'The Nile is the longest river in Africa and has been the source of life for Egypt for thousands of years. Every summer the river rises and carries rich silt onto the fields, which is why farming has always clustered along its banks. Modern dams changed that rhythm, and the country now manages the water with canals, pumps and a national grid. The river still carries almost all of the country\'s fresh water, and almost all of its people live within a few kilometres of it. That concentration is both the reason the country works and the reason a single dry year worries everyone.';
+const DEMO_CSV = 'name,role,project\nAmer,engineer,Fleet\nHabiba,doctor,Letters\nMariam,student,Study\nSafwat,teacher,Physics\n';
+const DEMO_JS = 'const rows = [3, 7, 12, 20];\nconst total = rows.reduce((a, b) => a + b, 0);\nconsole.log("total", total);\nconsole.log("average", total / rows.length);\nconst result = rows.map(n => n * 2);';
+$('#demoBtn').onclick = () => {
+  const p = { id: uid(), name: 'Demo run', tasks: [] };
+  p.tasks.push({ id: uid(), type: 'summarize', input: DEMO_TEXT, status: 'queued', progress: 0, logs: [], params: {} });
+  p.tasks.push({ id: uid(), type: 'csv2json', input: DEMO_CSV, status: 'queued', progress: 0, logs: [], params: {} });
+  p.tasks.push({ id: uid(), type: 'run', input: DEMO_JS, status: 'queued', progress: 0, logs: [], params: {} });
+  p.tasks.push({ id: uid(), type: 'keywords', input: DEMO_TEXT, status: 'queued', progress: 0, logs: [], params: {} });
+  DB.projects.push(p); DB.active = p.id;
+  save(); renderAll(); tick(); toast('Demo project added, four agents queued');
+};
+
+/* ---------- start ---------- */
+load(); renderAll(); paintStats();
+$('#taskInput').placeholder = TYPES[DB.type].hint + ' — paste it here…';
+setInterval(() => { if (allTasks().some((t) => t.status === 'running')) paintStats(); }, 1000);
+</script>
+</body>
+</html>
